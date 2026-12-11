@@ -196,6 +196,10 @@ class UploadedView(views.APIView):
         return HttpResponse(path)
 
 
+NO_UNTAGGED_CACHE = ('No untagged cache tables on this database; load the tables of a dataset '
+                     'tag instead, e.g. one.load_cache(tag=TAG_NAME)')
+
+
 def _get_cache_info(tag=None):
     """
     Load and return the cache info JSON file. Contains information such as cache table timestamp,
@@ -211,6 +215,7 @@ def _get_cache_info(tag=None):
 
     :param: optional tag name for fetching a specific cache
     :return: dict of cache table information
+    :raises FileNotFoundError: no cache info file at this location
     """
     META_NAME = 'cache_info.json'
     parsed = urllib.parse.urlparse(TABLES_ROOT)
@@ -228,6 +233,8 @@ def _get_cache_info(tag=None):
         cache_root = TABLES_ROOT.strip('/') + (f'/{tag}' if tag else '')
         file_json_cache = f'{cache_root}/{META_NAME}'
         resp = requests.get(file_json_cache)
+        if resp.status_code == 404:
+            raise FileNotFoundError(file_json_cache)
         resp.raise_for_status()
         cache_info = resp.json()
         if 'location' not in cache_info:
@@ -257,18 +264,39 @@ class CacheVersionView(views.APIView):
             return JsonResponse(_get_cache_info(tag))
         except Tag.DoesNotExist as ex:
             return HttpResponseNotFound(str(ex))
+        except FileNotFoundError:
+            # A database may serve per-tag cache tables only
+            if tag:
+                return HttpResponseNotFound(f'No cache tables for tag "{tag}"')
+            return HttpResponseNotFound(NO_UNTAGGED_CACHE)
 
 
 class CacheDownloadView(views.APIView):
     permission_classes = rest_permission_classes()
 
     def get(self, request=None, **kwargs):
-        if TABLES_ROOT.startswith('http'):
-            response = HttpResponseRedirect(TABLES_ROOT.strip('/') + '/cache.zip')
-        else:
+        parsed = urllib.parse.urlparse(TABLES_ROOT)
+        scheme = parsed.scheme or 'file'
+        if scheme == 'file':
             cache_file = Path(TABLES_ROOT).joinpath('cache.zip')
-            response = FileResponse(open(cache_file, 'br'))
-        return response
+            if cache_file.is_file():
+                return FileResponse(open(cache_file, 'br'))
+        elif scheme.startswith('http'):
+            url = TABLES_ROOT.strip('/') + '/cache.zip'
+            # Only a 404 is taken as missing; other statuses redirect, as before
+            if requests.head(url, timeout=10).status_code != 404:
+                return HttpResponseRedirect(url)
+        elif scheme == 's3':
+            from pyarrow.fs import FileType
+
+            from misc.management.commands.one_cache import _s3_filesystem
+            s3 = _s3_filesystem()
+            path = f'{parsed.netloc}{parsed.path.rstrip("/")}/cache.zip'
+            if s3.get_file_info(path).type != FileType.NotFound:
+                return HttpResponseRedirect(get_s3_virtual_host(path, region=s3.region))
+        else:
+            raise ValueError(f'Unsupported URI scheme "{scheme}"')
+        return HttpResponseNotFound(NO_UNTAGGED_CACHE)
 
 
 # Account page
