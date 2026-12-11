@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/register-file` registers all the files of a request or none of them
 - Registering files, with `/register-file` or POST `/datasets`, and checking them with `/check-protected`, no longer adds the user, or `created_by`, to the session's users
 - `/sync-file-status` is for superusers only
+- `/cache/info` and `/cache.zip` return 404 when the cache tables don't exist, rather than a 500 or a redirect to the missing file. Without a tag, the message points to `one.load_cache(tag=...)`, for databases that serve per-tag cache tables only
+- `/cache.zip` supports an `s3://` tables root, redirecting to the zip's https URL
 - Datasets with no session take their owners and lab from the record they are attached to
 
 ### Fixed

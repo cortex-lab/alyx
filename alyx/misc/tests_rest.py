@@ -4,6 +4,8 @@ from pathlib import Path
 import json
 import tempfile
 
+import requests
+from pyarrow.fs import FileType
 from django.urls import reverse
 from django.contrib.auth import get_user_model
 
@@ -94,6 +96,65 @@ class TestCacheView(BaseTests):
             r = self.client.get(reverse('cache-info'), follow=True)
             self.assertEqual(200, r.status_code)
             self.assertEqual(r.json(), cache_info)
+
+    def test_cache_version_view_missing(self):
+        """Test that missing cache tables return 404, with or without a tag."""
+        # Local
+        with tempfile.TemporaryDirectory() as URI, mock.patch('misc.views.TABLES_ROOT', URI):
+            r = self.client.get(reverse('cache-info'), follow=True)
+            self.assertEqual(404, r.status_code)
+            self.assertIn('load_cache(tag=', r.content.decode())
+            r = self.client.get(reverse('cache-info', args=[self.tag.name]), follow=True)
+            self.assertEqual(404, r.status_code)
+            self.assertIn(self.tag.name, r.content.decode())
+        # HTTP: only a 404 from the store means missing, other errors are raised
+        with mock.patch('misc.views.requests') as req, \
+                mock.patch('misc.views.TABLES_ROOT', 'http://example.com/cache'):
+            req.get.return_value.status_code = 404
+            self.assertRaises(FileNotFoundError, _get_cache_info)
+            r = self.client.get(reverse('cache-info'), follow=True)
+            self.assertEqual(404, r.status_code)
+            req.get.return_value.status_code = 500
+            req.get.return_value.raise_for_status.side_effect = requests.HTTPError
+            self.assertRaises(requests.HTTPError, _get_cache_info)
+        # S3
+        with mock.patch('misc.views.TABLES_ROOT', 's3://example-bucket/cache'), \
+                mock.patch('pyarrow.fs.S3FileSystem') as s3:
+            s3().open_input_stream.side_effect = FileNotFoundError
+            r = self.client.get(reverse('cache-info'), follow=True)
+            self.assertEqual(404, r.status_code)
+
+    def test_cache_download_view(self):
+        """Test that the cache zip is served or redirected to, or 404 if missing."""
+        url = reverse('cache-download')
+        # Local
+        with tempfile.TemporaryDirectory() as URI, mock.patch('misc.views.TABLES_ROOT', URI):
+            r = self.client.get(url)
+            self.assertEqual(404, r.status_code)
+            self.assertIn('load_cache(tag=', r.content.decode())
+            Path(URI, 'cache.zip').write_bytes(b'zip')
+            r = self.client.get(url)
+            self.assertEqual(200, r.status_code)
+            self.assertEqual(b'zip', b''.join(r.streaming_content))
+        # HTTP
+        URL = 'http://example.com/cache'
+        with mock.patch('misc.views.requests') as req, mock.patch('misc.views.TABLES_ROOT', URL):
+            req.head.return_value.status_code = 200
+            r = self.client.get(url)
+            self.assertRedirects(r, URL + '/cache.zip', fetch_redirect_response=False)
+            req.head.assert_called_with(URL + '/cache.zip', timeout=mock.ANY)
+            req.head.return_value.status_code = 404
+            self.assertEqual(404, self.client.get(url).status_code)
+        # S3
+        with mock.patch('misc.views.TABLES_ROOT', 's3://example-bucket/cache'), \
+                mock.patch('pyarrow.fs.S3FileSystem') as s3:
+            s3().region = 'eu-west-2'
+            r = self.client.get(url)
+            expected = 'https://example-bucket.s3.eu-west-2.amazonaws.com/cache/cache.zip'
+            self.assertRedirects(r, expected, fetch_redirect_response=False)
+            s3().get_file_info.assert_called_with('example-bucket/cache/cache.zip')
+            s3().get_file_info.return_value.type = FileType.NotFound
+            self.assertEqual(404, self.client.get(url).status_code)
 
     def test_get_cache_info(self):
         # First test with local file path
