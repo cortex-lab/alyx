@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Husbandry` group, created by `manage.py set_user_permissions`: its members can change the colony records (subjects, litters, breeding pairs, lines, genotype tests, zygosities and culls) of their labs, whoever is responsible for them
 - `Pipeline users` group, created by the new `manage.py set_pipeline_permissions`: for the accounts servers run pipelines with, which can change any record of their labs through the REST API
 - User accounts and permissions documentation page, describing each kind of account and how to set it up
+- The data notice spec defines each importance level and how it relates to dataset QC
 
 ### Changed
 

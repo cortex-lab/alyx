@@ -522,6 +522,27 @@ class DataNotice(BaseModel):
         MINOR = 30
         INSIGNIFICANT = 20
 
+    # Shown on the admin form. Not a field attribute (e.g. help_text) so changes need no migration.
+    # These match the docstrings of one.alf.spec.NoticeImportance in ONE.
+    IMPORTANCE_DEFINITIONS = {
+        IMPORTANCE.CRITICAL: (
+            'Data are wrong or unusable for most analyses, e.g. events aligned to the wrong '
+            'clock. Do not use them, or redo any results built on them.'),
+        IMPORTANCE.MAJOR: (
+            'Results of common analyses change, e.g. a variable in the wrong units. Read the '
+            'notice and exclude or correct the affected data.'),
+        IMPORTANCE.MINOR: (
+            'Limited effect, relevant only to specific analyses, e.g. a few trials affected.'),
+        IMPORTANCE.INSIGNIFICANT: (
+            'For information only, with no expected effect on analyses, e.g. a metadata '
+            'correction.'),
+    }
+    IMPORTANCE_QC_NOTE = (
+        "Importance reflects how much the issue affects analyses of the datasets it covers, "
+        "whereas a dataset's QC rates that individual dataset. A notice that explains the QC "
+        "values of its datasets should usually have the corresponding level: CRITICAL for "
+        "CRITICAL QC, MAJOR for FAIL and MINOR for WARNING.")
+
     description = models.TextField(blank=True)
     importance = models.IntegerField(
         default=IMPORTANCE.INSIGNIFICANT, choices=IMPORTANCE,

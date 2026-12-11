@@ -318,6 +318,22 @@ class DataNoticeAdmin(BaseAdmin):
             return queryset.annotate(_has_project=Exists(matching_notice_datasets)).filter(
                 _has_project=True)
 
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        """Define each importance level on the form.
+
+        This is done here rather than with the model field's help_text, which would require a
+        migration for each change to the wording.
+        """
+        formfield = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if db_field.name == 'importance':
+            definitions = format_html_join(
+                '', '<li><b>{}</b>: {}</li>',
+                ((DataNotice.IMPORTANCE(level).name, text)
+                 for level, text in DataNotice.IMPORTANCE_DEFINITIONS.items()))
+            formfield.help_text = format_html(
+                '<ul>{}</ul>{}', definitions, DataNotice.IMPORTANCE_QC_NOTE)
+        return formfield
+
     def get_fields(self, request, obj=None):
         """Replace the datasets M2M with its read-only counterpart when changing a notice."""
         fields = super().get_fields(request, obj)

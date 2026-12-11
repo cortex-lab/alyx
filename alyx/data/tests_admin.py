@@ -139,6 +139,20 @@ class TestDataNoticeAdminDatasetsField(TestCase):
 		notice = self.model_admin.get_queryset(self._request()).get(pk=self.notice.pk)
 		self.assertEqual(3, self.model_admin.dataset_count(notice))
 
+	def test_importance_definitions(self):
+		"""Each importance level is defined on the form, along with its relation to QC."""
+		self.assertEqual(set(DataNotice.IMPORTANCE), set(DataNotice.IMPORTANCE_DEFINITIONS))
+		form = self.model_admin.get_form(self._request())
+		help_text = form.base_fields['importance'].help_text
+		for level, definition in DataNotice.IMPORTANCE_DEFINITIONS.items():
+			self.assertIn('<b>%s</b>' % level.name, help_text)
+			self.assertIn(definition, help_text)
+		self.assertIn('MAJOR for FAIL', help_text)
+		# Rendered unescaped on the add form
+		response = self.client.get('/admin/data/datanotice/add/')
+		self.assertEqual(200, response.status_code)
+		self.assertIn('<b>CRITICAL</b>', response.content.decode())
+
 	def test_change_view_save_keeps_datasets(self):
 		"""Saving the change form must succeed and leave the dataset list untouched."""
 		url = '/admin/data/datanotice/%s/change/' % self.notice.pk
