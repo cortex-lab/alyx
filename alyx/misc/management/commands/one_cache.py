@@ -28,7 +28,7 @@ from django.core.paginator import Paginator
 
 from alyx.settings import TABLES_ROOT
 from actions.models import Session
-from data.models import Dataset, FileRecord
+from data.models import Dataset, FileRecord, Tag
 from experiments.models import ProbeInsertion
 
 logger = logging.getLogger(__name__)
@@ -142,8 +142,10 @@ class Command(BaseCommand):
         :return: A list of paths to the saved files.
         """
         self.metadata = create_metadata()
-        if kwargs.get('tags'):
-            self.metadata['database_tags'] = kwargs.get('tags')
+        if tags := kwargs.get('tags'):  # metadata keeps the requested tags, queries resolve them
+            self.metadata['database_tags'] = tags
+            kwargs['tags'] = [n for t in ([tags] if isinstance(tags, str) else tags)
+                              for n in Tag.objects.resolve(t) or [t]]
         to_compress = {}
         dry = self.compress
         for table in tables:
@@ -429,7 +431,7 @@ def generate_datasets_frame(tags=None, batch_size=100_000) -> pd.DataFrame:
     ds = Dataset.objects
     if tags:
         kw = {'tags__name__in' if not isinstance(tags, str) else 'tags__name': tags}
-        ds = ds.prefetch_related('tag').filter(**kw)
+        ds = ds.prefetch_related('tag').filter(**kw).distinct()
     # Filter out datasets that do not exist on either repository or have no associated session
     ds = ds.annotate(exists_flatiron=Exists(on_flatiron), exists_aws=Exists(on_aws))
     ds = ds.filter(Q(exists_flatiron=True) | Q(exists_aws=True), session__isnull=False)

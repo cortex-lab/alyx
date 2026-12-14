@@ -2,8 +2,10 @@ import logging
 import markdown as _markdown
 from one.alf.spec import QC
 
+from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
+from django.db.models import Q
 from django.conf import settings
 from django.utils import timezone
 from django.contrib.contenttypes.fields import GenericForeignKey
@@ -230,8 +232,41 @@ def default_data_format():
     return DataFormat.objects.get_or_create(name='unknown')[0].pk
 
 
+class TagManager(NameManager):
+    def resolve(self, name):
+        """Return the tag names a tag stands for, or None if no tag has this exact name.
+
+        An alias (json {"latest": <tag>}) stands for its target, and a tag stands for itself
+        plus the tags listed in its json "members".
+        """
+        tag = self.filter(name=name).first()
+        if tag and (latest := (tag.json or {}).get('latest')):
+            tag = self.get(name=latest)
+        return tag and [tag.name, *(tag.json or {}).get('members', [])]
+
+    def lookup(self, value, field='tags__name', default='icontains'):
+        """Q object on the resolved names of tag `value`, or on `field__default` if no such tag."""
+        names = self.resolve(value)
+        return Q(**{f'{field}__in': names}) if names else Q(**{f'{field}__{default}': value})
+
+
 class Tag(BaseModel):
-    objects = NameManager()
+    """A named set of datasets, typically a data release.
+
+    A tag holds direct links to its datasets. Its json field can make it stand for other tags too:
+
+    - ``{"members": ["2026_Q1_X", "2026_Q2_X"]}``: a dated release that adds datasets to earlier
+      ones. It resolves to its own datasets plus those of every member. The list is complete:
+      members' own members are not followed.
+    - ``{"latest": "2026_Q2_X"}``: an alias, for example a project tag with no date prefix that
+      always points at the latest release. It resolves to what its target resolves to, and has no
+      datasets of its own.
+
+    The REST ``tag`` filters (sessions, insertions, fields-of-view, datasets, data-notices),
+    ``cache/info/<tag>`` and the ``one_cache --tag`` command resolve tags this way. The generic
+    ``django`` filter and ORM lookups such as ``tags__name`` only match direct links.
+    """
+    objects = TagManager()
     name = models.CharField(max_length=255, blank=True, help_text="Long name", unique=True)
     description = models.CharField(max_length=1023, blank=True)
     protected = models.BooleanField(default=False)
@@ -245,6 +280,20 @@ class Tag(BaseModel):
 
     def __str__(self):
         return "<Tag %s>" % self.name
+
+    def clean(self):
+        """Members and alias targets must be existing tags that are not aliases themselves."""
+        js = self.json or {}
+        names = set(js.get('members', [])) | ({js['latest']} if 'latest' in js else set())
+        targets = Tag.objects.filter(name__in=names)
+        if ('latest' in js and 'members' in js) or targets.count() != len(names) or any(
+                'latest' in (t.json or {}) for t in targets):
+            raise ValidationError(f'Invalid tag json {js}: use either "members" or "latest", '
+                                  'naming existing tags that are not aliases')
+
+    def save(self, *args, **kwargs):
+        self.clean()
+        return super().save(*args, **kwargs)
 
 
 class Revision(BaseModel):

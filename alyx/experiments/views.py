@@ -7,7 +7,7 @@ from django.db.models import Count, Exists, OuterRef
 
 
 from alyx.base import BaseFilterSet, rest_permission_classes
-from data.models import Dataset
+from data.models import Dataset, Tag
 from experiments.models import (ProbeInsertion, TrajectoryEstimate, Channel, BrainRegion,
                                 ChronicInsertion, FOV, FOVLocation, ImagingStack)
 from experiments.serializers import (ProbeInsertionListSerializer, ProbeInsertionDetailSerializer,
@@ -112,7 +112,7 @@ class ProbeInsertionFilter(BaseFilterSet):
         re-planning this as a correlated sub-plan over the whole insertion table.
         """
         insertion_ids = (Dataset.objects
-                         .filter(tags__name__icontains=value, probe_insertion__isnull=False)
+                         .filter(Tag.objects.lookup(value), probe_insertion__isnull=False)
                          .values_list('probe_insertion', flat=True).distinct())
         return queryset.filter(pk__in=list(insertion_ids)).distinct()
 
@@ -199,7 +199,7 @@ class ProbeInsertionList(generics.ListCreateAPIView):
     -   **project**: project name (icontains)
     -   **model**: probe model name `/insertions?model=3A`
     -   **lab**: lab name (exact)
-    -   **tag**: tag name (icontains)
+    -   **tag**: datasets tag name, resolved tag, see the Tag model (icontains otherwise)
     -   **dataset_types**: dataset type(s)
     -   **datasets**: datasets name(s)
     -   **dataset_qc_lte**: dataset QC value, e.g. PASS, WARNING, FAIL, CRITICAL
@@ -458,7 +458,7 @@ class FOVFilter(BaseFilterSet):
         full FOV row. No FOV datasets are tagged yet, so this is currently cheap either way.
         """
         fov_ids = (Dataset.objects
-                   .filter(tags__name__icontains=value, field_of_view__isnull=False)
+                   .filter(Tag.objects.lookup(value), field_of_view__isnull=False)
                    .values_list('field_of_view', flat=True).distinct())
         return queryset.filter(pk__in=list(fov_ids)).distinct()
 
@@ -534,7 +534,7 @@ class FOVList(generics.ListCreateAPIView):
     -   **experiment_number**: session number `/fields-of-view?experiment_number=1`
     -   **session**: `/fields-of-view?session=aad23144-0e52-4eac-80c5-c4ee2decb198`
     -   **name**: field of view name `/trajectories?name=FOV_01`
-    -   **tag**: tag name of the associated datasets (icontains)
+    -   **tag**: tag name of the associated datasets, resolved tag, see the Tag model (icontains otherwise)
         `/fields-of-view?tag=2021_Q1_IBL_et_al_Behaviour`
     -   **dataset_types**: dataset type(s)
     -   **datasets**: dataset name(s)

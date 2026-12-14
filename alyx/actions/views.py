@@ -18,7 +18,7 @@ from one.alf.spec import QC
 
 from alyx.base import (base_json_filter, BaseFilterSet, is_lab_member,
                        LabMemberRequiredMixin, rest_permission_classes)
-from data.models import Dataset, FileRecord
+from data.models import Dataset, FileRecord, Tag
 from subjects.fields import SubjectConflict
 from subjects.models import Subject
 from experiments.views import _filter_qs_with_brain_regions
@@ -266,7 +266,7 @@ class SessionFilter(BaseActionFilter):
         selective enough to look cheap.
         """
         session_ids = (Dataset.objects
-                       .filter(tags__name__icontains=value, session__isnull=False)
+                       .filter(Tag.objects.lookup(value), session__isnull=False)
                        .values_list('session', flat=True).distinct())
         return queryset.filter(pk__in=list(session_ids)).distinct()
 
@@ -404,6 +404,7 @@ class SessionAPIList(generics.ListCreateAPIView):
     -   **task_protocol** (icontains)
     -   **location**: location name (icontains)
     -   **projects**: project name (icontains)
+    -   **tag**: datasets tag name, resolved tag, see the Tag model (icontains otherwise) `/sessions?tag=Brainwidemap`
     -   **json**: queries on json fields, for example here `tutu`
         -   exact/equal lookup: `/sessions?extended_qc=tutu,True`,
         -   gte lookup: `/sessions/?extended_qc=tutu__gte,0.5`,

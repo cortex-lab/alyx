@@ -112,6 +112,10 @@ class TestCacheView(BaseTests):
                 json.dump(cache_info, fp)
             self.assertEqual(_get_cache_info(self.tag.name), cache_info)
 
+            # An alias serves its target's cache, and lists its own name in database_tags
+            Tag.objects.create(name='paper', json={'latest': self.tag.name})
+            self.assertEqual(_get_cache_info('paper'), {**cache_info, 'database_tags': ['paper']})
+
         # Second, test URL
         URL = 'http://example.com/cache'
         with mock.patch('misc.views.requests') as req, mock.patch('misc.views.TABLES_ROOT', URL):

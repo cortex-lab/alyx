@@ -133,6 +133,22 @@ class TestRevisionModel(TestCase):
         self.assertRaises(ValidationError, Revision.objects.create, name='#2022-01-01.#')
 
 
+class TestTagModel(TestCase):
+    def test_resolve(self):
+        q1, q2 = (Tag.objects.create(name=f'2026_Q{i}_X') for i in (1, 2))
+        q3 = Tag.objects.create(name='2026_Q3_X', json={'members': [q1.name, q2.name]})
+        Tag.objects.create(name='X', json={'latest': q3.name})
+        self.assertEqual(Tag.objects.resolve(q1.name), [q1.name])
+        self.assertEqual(Tag.objects.resolve(q3.name), [q3.name, q1.name, q2.name])
+        self.assertEqual(Tag.objects.resolve('X'), [q3.name, q1.name, q2.name])
+        self.assertIsNone(Tag.objects.resolve('2026'))
+        # members and targets must exist and not be aliases, and a tag is either one or the other
+        for js in ({'members': ['no_such_tag']}, {'latest': 'X'}, {'members': ['X']},
+                   {'latest': q3.name, 'members': [q1.name]}):
+            with self.subTest(json=js):
+                self.assertRaises(ValidationError, Tag.objects.create, name='bad', json=js)
+
+
 class TestDataNoticeModel(TestCase):
     def test_defaults_and_relations(self):
         dataset = Dataset.objects.create(name='mydataset.npy')
