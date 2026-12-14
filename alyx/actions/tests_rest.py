@@ -138,6 +138,13 @@ class APIActionsSessionsTests(APIActionsBaseTests):
         )
         self.assertEqual([str(ses1.pk)], [x["id"] for x in d])
 
+        # a tag with members resolves to its own datasets plus theirs, and an alias to its target
+        Tag.objects.create(name="2021_Q1_Test_et_al", json={"members": [other_tag.name]})
+        Tag.objects.create(name="Test_et_al", json={"latest": "2021_Q1_Test_et_al"})
+        for name in ("2021_Q1_Test_et_al", "Test_et_al"):
+            d = self.ar(self.client.get(reverse("session-list") + f"?tag={name}"))
+            self.assertEqual(sorted([str(ses2.pk), str(ses3.pk)]), sorted(x["id"] for x in d))
+
     def test_sessions_dataset_filters_do_not_duplicate_sessions(self):
         """A session is returned once however many of its datasets match the filter.
 

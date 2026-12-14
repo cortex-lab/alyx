@@ -215,8 +215,10 @@ def _get_cache_info(tag=None):
     META_NAME = 'cache_info.json'
     parsed = urllib.parse.urlparse(TABLES_ROOT)
 
-    if tag:  # Validate
-        Tag.objects.get(name=tag)
+    alias = None
+    if tag:  # Validate, and serve the cache of an alias's target tag
+        if latest := (Tag.objects.get(name=tag).json or {}).get('latest'):
+            alias, tag = tag, latest
 
     scheme = parsed.scheme or 'file'  # NB: 'file' only supported on POSIX filesystems
     if scheme == 'file':
@@ -246,6 +248,8 @@ def _get_cache_info(tag=None):
     else:
         raise ValueError(f'Unsupported URI scheme "{scheme}"')
 
+    if alias:  # ONE checks that the requested tag is listed
+        cache_info['database_tags'] = [*cache_info.get('database_tags', []), alias]
     return cache_info
 
 

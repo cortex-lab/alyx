@@ -166,7 +166,7 @@ class DataNoticeFilter(BaseFilterSet):
     dataset_tag = django_filters.CharFilter(method='dataset_tag_filter')
 
     @staticmethod
-    def _filter_linked_datasets(notices, **kwargs):
+    def _filter_linked_datasets(notices, *args, **kwargs):
         """Filter notices linked to datasets matching kwargs.
 
         Uses an Exists semi-join so that each notice is returned once, regardless of how many of
@@ -174,7 +174,7 @@ class DataNoticeFilter(BaseFilterSet):
         """
         through_model = notices.model.datasets.through
         return notices.filter(
-            Exists(through_model.objects.filter(datanotice_id=OuterRef('id'), **kwargs))
+            Exists(through_model.objects.filter(*args, datanotice_id=OuterRef('id'), **kwargs))
         )
 
     def datasets_filter(self, notices, name, value):
@@ -187,7 +187,8 @@ class DataNoticeFilter(BaseFilterSet):
 
     def dataset_tag_filter(self, notices, name, value):
         """Filter notices by dataset tag."""
-        return self._filter_linked_datasets(notices, dataset__tags__name=value)
+        return self._filter_linked_datasets(
+            notices, Tag.objects.lookup(value, 'dataset__tags__name', 'exact'))
 
     class Meta:
         model = DataNotice
@@ -211,7 +212,7 @@ class DataNoticeList(generics.ListCreateAPIView):
         `/data-notices?datasets=aad23144-0e52-4eac-80c5-c4ee2decb198,...`
     -   **session**: notices covering any dataset of these session UUIDs
         `/data-notices?session=aad23144-0e52-4eac-80c5-c4ee2decb198,...`
-    -   **dataset_tag**: notices covering any dataset with this tag `/data-notices?dataset_tag=foo`
+    -   **dataset_tag**: notices covering any dataset with this resolved tag, see the Tag model `/data-notices?dataset_tag=foo`
     -   **importance**: importance level `/data-notices?importance=40`
 
     To list the datasets covered by a notice, use the datasets endpoint:
@@ -258,7 +259,7 @@ class DatasetFilter(BaseFilterSet):
     probe_insertion = django_filters.UUIDFilter(method='probe_insertion_filter')
     public = django_filters.BooleanFilter(method='filter_public')
     protected = django_filters.BooleanFilter(method='filter_protected')
-    tag = django_filters.CharFilter('tags__name')
+    tag = django_filters.CharFilter(method='filter_tag')
     revision = django_filters.CharFilter('revision__name')
     qc = django_filters.CharFilter(method='enum_field_filter')
     data_notice = UUIDInFilter(method='data_notice_filter')
@@ -306,6 +307,9 @@ class DatasetFilter(BaseFilterSet):
         else:
             return dsets.exclude(tags__protected=True)
 
+    def filter_tag(self, dsets, name, value):
+        return dsets.filter(Tag.objects.lookup(value, default='exact')).distinct()
+
 
 class DatasetList(generics.ListCreateAPIView):
     """
@@ -321,7 +325,7 @@ class DatasetList(generics.ListCreateAPIView):
     -   **exists**: only returns datasets for which a file record exists or doesn't exit on a
     server repo (boolean)  `/datasets?exists=True`
     -   **probe_insertions**: probe insertion id '/datasets?probe_insertion=uuid
-    -   **tag**: tag name '/datasets?tag=repeated_site
+    -   **tag**: tag name, resolved tag, see the Tag model '/datasets?tag=repeated_site
     -   **public**: only returns datasets that are public or not public
     -   **protected**: only returns datasets that are protected or not protected
     -   **qc**: only returns datasets with this QC value `/datasets?qc=PASS`

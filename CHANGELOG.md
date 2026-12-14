@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Tag resolution from the tag json: `{"members": [...]}` makes a tag stand for itself plus the listed tags, and `{"latest": <tag>}` makes it an alias. The tag json is validated on save.
+- The `tag` filters of the sessions, insertions, fields-of-view, datasets and data-notices endpoints resolve an exactly matching tag name; other names keep the previous matching
+- `cache/info/<alias>` serves the cache of the alias's target, and `one_cache --tag` queries the resolved tags while keeping the requested tags in the cache metadata
+
 ## [4.1.0]
 
 ### Added
