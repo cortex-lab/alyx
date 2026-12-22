@@ -29,7 +29,7 @@ django-structlog==9.1.1
 django-test-without-migrations==0.6
 djangorestframework==3.18.2
 docopt==0.6.2
-docutils==0.21.2
+docutils==0.23.1
 drfdocs==0.0.11
 flake8==7.2.0
 fonttools==4.58.0
